@@ -1,6 +1,5 @@
 import secrets
 
-from asyncio import gather
 from datetime import datetime, timedelta, UTC
 from typing import Callable, Optional, Union, Literal, TypedDict
 
@@ -568,7 +567,7 @@ class LoginService(BaseService[AppUnitOfWork]):
             }
         )
 
-    async def secondWebAuth(self, dnevnik_token: str, referral_token: Optional[str]) -> HtmlResponse:
+    async def secondWebAuth(self, dnevnik_token: str, web_session_id: Optional[str], referral_token: Optional[str]) -> HtmlResponse:
         # Функция для логирования
         log_exception = lambda error: self.log_service.log(
             path='secondAuthSession',
@@ -616,8 +615,10 @@ class LoginService(BaseService[AppUnitOfWork]):
             parent_referral = parent_referral_id and await uow.parent_repository.get_parent(parent_referral_id)  # Проверка пользователя
             parent_referral_id = parent_referral and parent_referral_id
 
-            # Создание сессии и web-сессии
-            web_session = await self._create_web_session(uow.session_repository, uow.web_session_repository)
+            web_session = await uow.web_session_repository.get_session(web_session_id)
+            if web_session is None:
+                # Создание сессии и web-сессии
+                web_session = await self._create_web_session(uow.session_repository, uow.web_session_repository)
 
             # Авторизация сессии с полученными данными
             await self._auth_session(uow, web_session.session_id, dnevnik_token, dnevnik_data, parent_name, parent_referral_id)
@@ -639,7 +640,7 @@ class LoginService(BaseService[AppUnitOfWork]):
                 {
                     'key': 'webSessionId',
                     'value': web_session.web_session_id,
-                    'path': settings.API_PREFIX,
+                    # 'path': settings.API_PREFIX, # Чтобы cookie передавался на страницу авторизации, это убрано
                     'max_age': 90 * 24 * 60 * 60,  # 90 дней
                     'httponly': True,
                     'secure': True,

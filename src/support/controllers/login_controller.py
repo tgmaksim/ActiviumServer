@@ -3,7 +3,7 @@ from typing import Annotated, Optional
 
 from fastapi import status
 from fastapi.requests import Request
-from fastapi import APIRouter, Query, Depends
+from fastapi import APIRouter, Query, Depends, Cookie
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..schemas.login_schemas import LoginApiResponse
@@ -117,15 +117,16 @@ async def _testAuth(
                 "авторизации в web-приложении",
     response_class=HTMLResponse
 )
-async def _auth(
+async def _web_auth(
         request: Request,
         access_token: Annotated[Optional[str], Query(description="Токен для взаимодействия с дневником.ру от имени пользователя", min_length=1, max_length=64)] = None,
+        webSessionId: Annotated[Optional[str], Cookie(description="Идентификатор web-сессии", min_length=1, max_length=32)] = None,
         service: LoginService = Depends(get_login_service)
 ) -> HTMLResponse:
     referral_token = request.cookies.get('referral')
 
     if access_token is not None:
-        template_params = await service.secondWebAuth(access_token, referral_token)
+        template_params = await service.secondWebAuth(access_token, webSessionId, referral_token)
 
         if template_params.status_code // 100 != 2:  # 2xx
             templates = get_templates()
