@@ -37,7 +37,7 @@ async def get_session_id(
     session_id = sessionId or await service.get_session_id(webSessionId)
 
     if session_id is None:
-        raise SessionError(session_id=f"web-{webSessionId}")
+        raise SessionError(session_id=f"web-{webSessionId}" if webSessionId else sessionId)
 
     request.state.session_id = session_id
 
