@@ -460,7 +460,6 @@ class ReportCreator:
         self.subject_style = ParagraphStyle(
             "Subject",
             parent=self.cell_style,
-            fontName="DejaVuSans-Bold",
         )
 
         self.title_rating_style = ParagraphStyle(
