@@ -9,7 +9,7 @@ from typing import Callable, Optional
 from datetime import datetime, UTC, date
 
 from httpx import AsyncClient
-from asyncio import AbstractEventLoop, gather, Task
+from asyncio import AbstractEventLoop, gather, Task, create_task
 
 from PIL.ImageDraw import Draw
 from PIL import Image, ImageFont
@@ -226,6 +226,10 @@ class MarksNotificationWorker(BaseBackground):
         else:
             await uow.marks_notification_repository.update_date(child.child_id)
 
+            # Чтобы при входе после выброса из сессии пользователю не пришло неограниченное число уведомлений об оценках,
+            # актуальность оценок сбрасывается, но функция остается включенной
+            await uow.marks_notification_repository.reset_marks(child.child_id)
+
         for parent in parents:
             await uow.statistic_repository.add_statistic(parent, StatName.marks_notifications)
 
@@ -237,7 +241,7 @@ class MarksNotificationWorker(BaseBackground):
             uow: AppUnitOfWork, dnr: AioDnevnikruApi, session: Session, child: Child,
             from_date: date, to_date: date, period_id: int,
             current_marks: list[dict], current_marks_hash: str, current_period_id: int
-    ) -> tuple[list[dict], list[dict], list[dict], list[dict], str]:
+    ) -> tuple[list[dict], list[dict], list[dict], list[dict], Optional[str]]:
         """
         Получение всех, новых, удаленных и измененных оценок ребенка за период
 
@@ -260,22 +264,23 @@ class MarksNotificationWorker(BaseBackground):
             current_marks_hash = uow.marks_notification_repository.hash_marks(current_marks)
 
         # Запрашиваются все оценки ребенка за период
-        result, _subjects, profile = await gather(
+        result, result_final, _subjects = await gather(
             dnr.get_person_marks(child.child_id, child.group_id, from_date, to_date),
-            CacheService.get_subjects(uow.cache_repository, dnr, session, child),
-            dnr.get_person(child.child_id)
+            dnr.get_person_final_marks(child.child_id, child.group_id),
+            CacheService.get_subjects(uow.cache_repository, dnr, session, child)
         )
 
         subjects = {subject['id']: subject['name'] for subject in _subjects}
+        result.extend(result_final['marks'])  # Оценки складываются из текущих и итоговых
 
-        # После миграции БД, но до первой проверки оценок active_period_id = null.
+        # После миграции БД или пометке данных как неактуальные, но до первой проверки оценок active_period_id = null.
         # Нужно обновить текущие оценки и пропустить
         if current_period_id is None:
-            return result, [], [], [], profile['shortName']
+            return result, [], [], [], None
 
         # Если хэш совпадает, то изменений в оценках нет
         if uow.marks_notification_repository.hash_marks(result) == current_marks_hash:
-            return result, [], [], [], profile['shortName']
+            return result, [], [], [], None
 
         result_by_id = {mark['id']: mark for mark in result}
         set_result = set(result_by_id.keys())
@@ -285,6 +290,8 @@ class MarksNotificationWorker(BaseBackground):
         new_marks: list[dict] = []
         deleted_marks: list[dict] = []
         updated_marks: list[dict] = []
+
+        task_profile = create_task(dnr.get_person(child.child_id))  # В фоне
 
         # Новые оценки
         if difference := set_result.difference(set_current_marks):
@@ -303,6 +310,8 @@ class MarksNotificationWorker(BaseBackground):
         if difference:
             updated_marks = await cls.create_mark_list(
                 uow, dnr, session, child, result, subjects, difference, result_by_id, current_marks_by_id)
+
+        profile = await task_profile  # Ожидание завершения, если еще в процессе
 
         return result, new_marks, deleted_marks, updated_marks, profile['shortName']
 
@@ -453,6 +462,34 @@ class MarksNotificationWorker(BaseBackground):
     def _compute_sleep(cls, children_count: int, elapsed: float) -> float:
         interval = CYCLE_SECONDS / max(children_count / settings.COUNT_MARKS_NOTIFICATIONS_WORKERS, 1)
         return max(interval - elapsed, 0)
+
+    async def add_final_marks(self):
+        """Добавление итоговых оценок перед запуском исправленной системы"""
+
+        count = 0
+
+        async with self.uow_factory() as uow:
+            rows = await uow.marks_notification_repository.get_multi()
+
+            for row in rows:
+                dnr = AioDnevnikruApi(self.httpx_client, row.session.dnevnik_token)
+
+                try:
+                    final_marks = await dnr.get_person_final_marks(row.child_id, row.child.group_id)
+                except BaseDnevnikruException:
+                    continue
+
+                marks = row.marks + final_marks['marks']
+                await uow.marks_notification_repository.update_marks(row.child_id, row.active_period_id, marks)
+
+                count += 1
+
+            await uow.log_repository.add_log(
+                ip='127.0.0.1',
+                path='marks_notifications',
+                method='PATCH',
+                value=f'Добавлены итоговые оценки в {count} записей'
+            )
 
 
 def add_work(loop: AbstractEventLoop, uow_factory: Callable[[], AppUnitOfWork], httpx_client: AsyncClient) -> Task:

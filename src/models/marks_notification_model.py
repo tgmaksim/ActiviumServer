@@ -31,7 +31,7 @@ class MarksNotification(BaseModel):
     )
     active_period_id: Mapped[Optional[int]] = mapped_column(
         BigInteger,
-        nullable=True,  # Только для работы миграции на новую версию
+        nullable=True,  # Для работы миграции на новую версию и для сброса актуальности данных, но сохранении включенности функции
         comment="Идентификатор текущего отчетного периода"
     )
     marks: Mapped[list[dict]] = mapped_column(

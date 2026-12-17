@@ -230,11 +230,16 @@ class SettingsService(BaseService[AppUnitOfWork]):
 
             try:
                 active_period = await CacheService.get_period(uow.cache_repository, dnr, session, child, datetime.now(UTC).date())
-                marks = await dnr.get_person_marks(child_id, child.group_id, active_period['start'], active_period['finish'])
+                marks, final_marks = await gather(
+                    dnr.get_person_marks(child_id, child.group_id, active_period['start'], active_period['finish']),
+                    dnr.get_person_final_marks(child.child_id, child.group_id)
+                )
             except BaseDnevnikruException as e:
                 if not await uow.session_repository.check_session_auth(session.session_id, dnr):
                     raise SessionError(session_id=session.session_id) from e
                 raise
+
+            marks.extend(final_marks['marks'])  # Итоговые оценки в конец к текущим
 
             await uow.marks_notification_repository.turn_on(session_id, child_id, active_period['id'], marks)
             await uow.statistic_repository.add_statistic(parent.parent_id, StatName.turnOnMarksNotifications)

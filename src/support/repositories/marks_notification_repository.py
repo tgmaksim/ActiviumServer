@@ -140,3 +140,16 @@ class MarksNotificationRepository(SqlAlchemyRepository[MarksNotification]):
                 sort_keys=True
             ).encode()
         ).hexdigest()
+
+    async def reset_marks(self, child_id: int) -> list[MarksNotification]:
+        """
+        Пометка о том, что данные об оценках для ребенка неактуальные.
+        active_period_id помечается как null, поэтому при следующей удачной попытке изменения в оценках будут пропущены
+
+        :param child_id: идентификатор ребенка (профиля)
+        :return: обновленные записи
+        """
+
+        return await self.update_many({
+            'active_period_id': None
+        }, MarksNotification.child_id == child_id)

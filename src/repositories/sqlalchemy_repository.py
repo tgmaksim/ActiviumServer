@@ -17,7 +17,7 @@ class SqlAlchemyRepository(AbstractRepository[ModelType]):
         self.queue = queue
         self.model = model
 
-    async def create(self, data: dict, security: list[str] = None, security_nothing = False) -> ModelType:
+    async def create(self, data: dict, security: list[str] = None, security_nothing = False) -> Optional[ModelType]:
         """
         Добавление строки в таблицу
 
