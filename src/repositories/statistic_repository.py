@@ -24,6 +24,8 @@ class StatName(Enum):
     getMarks = "Запрос своих оценок за текущий период"
     getMarksRatingStats = "Запрос статистики по оценке с рейтингом в классе"
     getMarksSubjectRating = "Запрос рейтинга по предмету"
+    getSchoolRating = "Запрос рейтинга по образовательной организации"
+    getGlobalRating = "Запрос глобального рейтинга"
     getSchedule = "Запрос расписания"
     getPosts = "Запрос списка школьных постов"
     seePost = "Пользователь увидел пост"

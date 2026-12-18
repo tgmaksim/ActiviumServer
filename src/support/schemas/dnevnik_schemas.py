@@ -16,7 +16,8 @@ __all__ = ['ScheduleHomeworkDocument', 'ScheduleExtracurricularActivity', 'Sched
            'MarksApiResponse', 'MarksRatingStatsResult0x1A', 'MarksRatingStatsApiResponse0x1B', 'MarksSubjectRatingResult0x1C',
            'MarksSubjectRatingApiResponse0x1D', 'MarksSubjectFinal', 'MarksFinalResult', 'MarksFinalApiResponse',
            'MarksRatingStatsResult', 'MarksRatingStatsApiResponse', 'ScheduleLesson', 'ScheduleDay', 'ScheduleResult',
-           'ScheduleApiResponse', 'MarksSubjectRatingResult', 'MarksSubjectRatingApiResponse']
+           'ScheduleApiResponse', 'MarksSubjectRatingResult0x59', 'MarksSubjectRatingApiResponse0x5A',
+           'MarksSubjectRatingResult', 'MarksSubjectRatingApiResponse']
 
 
 class ScheduleHomeworkDocument(ApiBase):
@@ -691,7 +692,7 @@ class MarksSubjectRatingApiResponse0x1D(ApiResponse):  # До версии API 1
     )
 
 
-class MarksSubjectRatingResult(ApiBase):  # Начиная с версии API 1.18.0
+class MarksSubjectRatingResult0x59(ApiBase):  # Начиная с версии API 1.18.0 и до версии API 2.6.0
     """Результат запроса получения общего или предметного рейтинга"""
 
     classId: ClassVar[int] = 0x59
@@ -712,7 +713,7 @@ class MarksSubjectRatingResult(ApiBase):  # Начиная с версии API 1
     )
 
 
-class MarksSubjectRatingApiResponse(ApiResponse):  # Начиная с версии API 1.18.0
+class MarksSubjectRatingApiResponse0x5A(ApiResponse):  # Начиная с версии API 1.18.0 и до версии API 2.6.0
     """Ответ на запрос получения общего или предметного рейтинга"""
 
     classId: ClassVar[int] = 0x5A
@@ -722,9 +723,49 @@ class MarksSubjectRatingApiResponse(ApiResponse):  # Начиная с верс�
         description="Идентификатор класса"
     )
 
-    answer: Optional[MarksSubjectRatingResult] = Field(
+    answer: Optional[MarksSubjectRatingResult0x59] = Field(
         default=None,
         description="Рейтинг в классе и прошлое место в рейтинге"
+    )
+
+
+class MarksSubjectRatingResult(ApiBase):  # Начиная с версии API 2.6.0
+    """Результат запроса получения классного, предметного, школьного или глобального рейтинга"""
+
+    classId: ClassVar[int] = 0x69
+    class_id: Literal[0x69] = Field(
+        default=classId,
+        alias='classId',
+        description="Идентификатор класса"
+    )
+
+    rating: list[MarksOther] = Field(
+        description="Средние баллы участников рейтинга"
+    )
+    oldMark: Optional[MarksOther] = Field(
+        description="Прошлая оценка с момента прошлого запроса"
+    )
+    isRatingUp: Optional[bool] = Field(
+        description="Повысилось ли место в рейтинге"
+    )
+    unrankedPosition: Optional[MarksOther] = Field(
+        description="Собственное место, если вне топ рейтинга"
+    )
+
+
+class MarksSubjectRatingApiResponse(ApiResponse):  # Начиная с версии API 2.6.0
+    """Ответ на запрос получения классного, предметного, школьного или глобального рейтинга"""
+
+    classId: ClassVar[int] = 0x6A
+    class_id: Literal[0x6A, 0x2] = Field(
+        default=classId,
+        alias='classId',
+        description="Идентификатор класса"
+    )
+
+    answer: Optional[MarksSubjectRatingResult] = Field(
+        default=None,
+        description="Рейтинг и прошлое место в рейтинге"
     )
 
 

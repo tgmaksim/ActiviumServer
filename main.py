@@ -1,4 +1,4 @@
-import locale
+import init
 import asyncio
 
 from typing import AsyncIterator
@@ -95,4 +95,4 @@ def get_application() -> FastAPI:
 
 app = get_application()
 
-locale.setlocale(locale.LC_TIME, 'ru_RU.UTF-8')  # Для работы datetime
+init.main()

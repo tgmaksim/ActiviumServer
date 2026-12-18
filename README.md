@@ -142,6 +142,7 @@
 python cron.py statistics
 python cron.py clear
 python cron.py reload
+python cron.py global-rating
 ```
 
 > [!NOTE]

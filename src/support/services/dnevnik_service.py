@@ -73,10 +73,12 @@ from ..schemas.dnevnik_schemas import (
     MarksRatingStatsApiResponse,
     MarksSubjectRatingResult0x1C,
     LessonRatingStatsApiResponse,
+    MarksSubjectRatingResult0x59,
     MarksSubjectRatingApiResponse,
     MarksRatingStatsApiResponse0x1B,
     ScheduleExtracurricularActivity,
     MarksSubjectRatingApiResponse0x1D,
+    MarksSubjectRatingApiResponse0x5A,
 )
 
 
@@ -116,19 +118,19 @@ class DnevnikService(BaseService[AppUnitOfWork]):
             answer_type = ScheduleApiResponse0x13
             result_type = ScheduleResult0x12
 
-        async with self.uow_factory() as uow:
-            if after + before > 30:
-                await self.log_service.log(
-                    path='getSchedule',
-                    session_id=session_id,
-                    status=False,
-                    value=f"IntervalTooLong: {after} + {before} = {after + before}"
-                )
-                raise ApiError(
-                    type="IntervalTooLong",
-                    errorMessage=f"Максимальный размер интервала равен 30 дням ({after + before} дней запрошено)"
-                ).exception(HTTP_400_BAD_REQUEST)
+        if after + before > 30:
+            await self.log_service.log(
+                path='getSchedule',
+                session_id=session_id,
+                status=False,
+                value=f"IntervalTooLong: {after} + {before} = {after + before}"
+            )
+            raise ApiError(
+                type="IntervalTooLong",
+                errorMessage=f"Максимальный размер интервала равен 30 дням ({after + before} дней запрошено)"
+            ).exception(HTTP_400_BAD_REQUEST)
 
+        async with self.uow_factory() as uow:
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
@@ -742,27 +744,27 @@ class DnevnikService(BaseService[AppUnitOfWork]):
         return posts_by_date, my_likes, my_visions
 
     async def getLessonRatingStats(self, session_id: str, rating_key: str) -> LessonRatingStatsApiResponse:
+        try:
+            params = rating_key.split('.')
+
+            period_id = unzip_int(params[0])
+            subject_id = unzip_int(params[1])
+
+            lesson_date = datetime.fromisoformat(params[2]).date()
+        except (ValueError, IndexError, TypeError) as e:
+            await self.log_service.log(
+                path='getLessonRatingStats',
+                session_id=session_id,
+                status=False,
+                value=f"rating_key: {rating_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неверный ratingKey"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
-            try:
-                params = rating_key.split('.')
-
-                period_id = unzip_int(params[0])
-                subject_id = unzip_int(params[1])
-
-                lesson_date = datetime.fromisoformat(params[2]).date()
-            except (ValueError, IndexError, TypeError) as e:
-                await self.log_service.log(
-                    path='getLessonRatingStats',
-                    session_id=session_id,
-                    status=False,
-                    value=f"rating_key: {rating_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неверный ratingKey"
-                ).exception(HTTP_400_BAD_REQUEST)
-
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
@@ -1078,24 +1080,24 @@ class DnevnikService(BaseService[AppUnitOfWork]):
             answer_type = MarksRatingStatsApiResponse
             result_type = MarksRatingStatsResult
 
+        try:
+            key_type = rating_key[0]
+
+            entity_id = unzip_int(rating_key[1:])
+        except (ValueError, IndexError, TypeError) as e:
+            await self.log_service.log(
+                path='getMarksRatingStats',
+                session_id=session_id,
+                status=False,
+                value=f"rating_key: {rating_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неверный ratingKey"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
-            try:
-                key_type = rating_key[0]
-
-                entity_id = unzip_int(rating_key[1:])
-            except (ValueError, IndexError, TypeError) as e:
-                await self.log_service.log(
-                    path='getMarksRatingStats',
-                    session_id=session_id,
-                    status=False,
-                    value=f"rating_key: {rating_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неверный ratingKey"
-                ).exception(HTTP_400_BAD_REQUEST)
-
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
@@ -1229,35 +1231,38 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                 )
             )
 
-    async def getMarksSubjectRating(self, session_id: str, rating_key: str, api: int = None) -> Union[MarksSubjectRatingApiResponse, MarksSubjectRatingApiResponse0x1D]:
+    async def getMarksSubjectRating(self, session_id: str, rating_key: str, api: int = None) -> Union[MarksSubjectRatingApiResponse, MarksSubjectRatingApiResponse0x5A, MarksSubjectRatingApiResponse0x1D]:
         if api == 0:
             answer_type = MarksSubjectRatingApiResponse0x1D
             result_type = MarksSubjectRatingResult0x1C
+        elif api == 1:
+            answer_type = MarksSubjectRatingApiResponse0x5A
+            result_type = MarksSubjectRatingResult0x59
         else:
             answer_type = MarksSubjectRatingApiResponse
             result_type = MarksSubjectRatingResult
 
+        try:
+            key = re.fullmatch(r'(?:(?P<subject_id>[0-9a-z]{1,13})\.)?(?P<period_id>[0-9a-z]{1,13})', rating_key)
+            assert key is not None, "rating_key format is invalid"
+
+            subject_id = unzip_int(key.group('subject_id')) if key.group('subject_id') else None
+
+            period_id = unzip_int(key.group('period_id'))
+        except (ValueError, TypeError) as e:
+            await self.log_service.log(
+                path='getMarksSubjectRating',
+                session_id=session_id,
+                status=False,
+                value=f"rating_key: {rating_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неверный ratingKey"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
-            try:
-                key = re.fullmatch(r'(?:(?P<subject_id>[0-9a-z]{1,13})\.)?(?P<period_id>[0-9a-z]{1,13})', rating_key)
-                assert key is not None, "rating_key format is invalid"
-
-                subject_id = unzip_int(key.group('subject_id')) if key.group('subject_id') else None
-
-                period_id = unzip_int(key.group('period_id'))
-            except (ValueError, TypeError) as e:
-                await self.log_service.log(
-                    path='getMarksSubjectRating',
-                    session_id=session_id,
-                    status=False,
-                    value=f"rating_key: {rating_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неверный ratingKey"
-                ).exception(HTTP_400_BAD_REQUEST)
-
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
@@ -1429,6 +1434,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                     rating=[other_mark for (other_mark, _, _) in rating],
                     oldMark=old_mark,
                     isRatingUp=is_rating_up,
+                    unrankedPosition=None
                 )
             )
 
@@ -1487,5 +1493,86 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                         marks=[period_marks.get(i) for i in range(len(periods))],
                         finalMark=period_marks.get(-1)
                     ) for subject_id, period_marks in final_marks.items()]
+                )
+            )
+
+    async def getGlobalRating(self, session_id: str, school: bool) -> MarksSubjectRatingApiResponse:
+        async with self.uow_factory() as uow:
+            session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
+            parent: Parent = session.parent
+            child: Child = session.active_child
+
+            if school:
+                global_rating = await uow.global_rating_repository.get_school_ratings(child.school_id)
+            else:
+                global_rating = await uow.global_rating_repository.get_global_rating()
+
+            my_rows = [row for row in global_rating if row.child_id == child.child_id]
+            my_row = my_rows[0] if my_rows else await uow.global_rating_repository.get_child(child.child_id)
+
+            has_old_mark = my_row and my_row.last_avg and (
+                    my_row.last_avg != my_row.avg or (
+                my_row.school_number != my_row.last_school_number if school else
+                my_row.global_number != my_row.last_global_number
+            ))
+
+            is_rating_up = (
+                (
+                    my_row.school_number < my_row.last_school_number
+                    if my_row.school_number != my_row.last_school_number else None
+                ) if school else
+                (
+                    my_row.global_number < my_row.last_global_number if my_row.global_number != my_row.last_global_number else None
+                )
+            ) if my_row else None
+
+            # Выделенные одноклассники в рейтинге
+            _highlighting_persons = await uow.highlighting_person_repository.get_highlighting_persons(parent.parent_id)
+            highlighting_persons = {person.person_id for person in _highlighting_persons}
+
+            await uow.statistic_repository.add_statistic(parent.parent_id, StatName.getSchoolRating if school else StatName.getGlobalRating)
+
+            return MarksSubjectRatingApiResponse(
+                answer=MarksSubjectRatingResult(
+                    rating=[
+                        MarksOther(
+                            number=row.school_number if school else row.global_number,
+                            name=row.name,
+                            personKey=zip_int(row.child_id),
+                            isHighlighting=row.child_id in highlighting_persons,
+                            marks=[MarkLog(
+                                mood=row.mood,
+                                value=row.avg,
+                                work=None,
+                                created=None
+                            )]
+                        )
+                        for row in global_rating
+                    ],
+                    oldMark=MarksOther(
+                        number=my_row.last_school_number if school else my_row.last_global_number,
+                        name=my_row.name,
+                        personKey=None,
+                        isHighlighting=None,
+                        marks=[MarkLog(
+                            mood=my_row.last_mood,
+                            value=my_row.last_avg,
+                            work=None,
+                            created=None
+                        )]
+                    ) if has_old_mark else None,
+                    isRatingUp=is_rating_up,
+                    unrankedPosition=MarksOther(
+                        number=my_row.school_number if school else my_row.global_number,
+                        name=my_row.name,
+                        personKey=None,
+                        isHighlighting=None,
+                        marks=[MarkLog(
+                            mood=my_row.mood,
+                            value=my_row.avg,
+                            work=None,
+                            created=None
+                        )]
+                    ) if all(row.child_id != child.child_id for row in global_rating) else None
                 )
             )

@@ -63,25 +63,25 @@ class DnevnikToolsService(BaseService[AppUnitOfWork]):
             result_type = NoteResult
             note_type = Note
 
+        try:
+            lesson_id = unzip_int(lesson_key)
+        except (ValueError, TypeError) as e:
+            await self.log_service.log(
+                path='createNote',
+                status=False,
+                session_id=session_id,
+                value=f"lesson_key: {lesson_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Урок не найден"
+            ).exception(HTTP_404_NOT_FOUND)
+
         async with self.uow_factory() as uow:
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
-
-            try:
-                lesson_id = unzip_int(lesson_key)
-            except (ValueError, TypeError) as e:
-                await self.log_service.log(
-                    path='createNote',
-                    status=False,
-                    session_id=session_id,
-                    value=f"lesson_key: {lesson_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Урок не найден"
-                ).exception(HTTP_404_NOT_FOUND)
 
             # Если заметка уже создана ребенком (владельцем профиля) и является закрытой
             note = await uow.lesson_note_repository.get_note(child.child_id, lesson_id)
@@ -143,25 +143,25 @@ class DnevnikToolsService(BaseService[AppUnitOfWork]):
             result_type = NoteResult
             note_type = Note
 
+        try:
+            lesson_id = unzip_int(lesson_key)
+        except (ValueError, TypeError) as e:
+            await self.log_service.log(
+                path='getNote',
+                session_id=session_id,
+                status=False,
+                value=f"lesson_key: {lesson_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неправильный идентификатор урока"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
-
-            try:
-                lesson_id = unzip_int(lesson_key)
-            except (ValueError, TypeError) as e:
-                await self.log_service.log(
-                    path='getNote',
-                    session_id=session_id,
-                    status=False,
-                    value=f"lesson_key: {lesson_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неправильный идентификатор урока"
-                ).exception(HTTP_400_BAD_REQUEST)
 
             note = await uow.lesson_note_repository.get_note(child.child_id, lesson_id)
 
@@ -181,25 +181,25 @@ class DnevnikToolsService(BaseService[AppUnitOfWork]):
             )
 
     async def delete_note(self, session_id: str, lesson_key: str) -> DeleteNoteApiResponse:
+        try:
+            lesson_id = unzip_int(lesson_key)
+        except (ValueError, TypeError) as e:
+            await self.log_service.log(
+                path='deleteNote',
+                session_id=session_id,
+                status=False,
+                value=f"lesson_key: {lesson_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неправильный идентификатор урока"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
-
-            try:
-                lesson_id = unzip_int(lesson_key)
-            except (ValueError, TypeError) as e:
-                await self.log_service.log(
-                    path='deleteNote',
-                    session_id=session_id,
-                    status=False,
-                    value=f"lesson_key: {lesson_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неправильный идентификатор урока"
-                ).exception(HTTP_400_BAD_REQUEST)
 
             note = await uow.lesson_note_repository.get_note(child.child_id, lesson_id)
 
@@ -225,43 +225,43 @@ class DnevnikToolsService(BaseService[AppUnitOfWork]):
         else:
             answer_type = PraiseApiResponse
 
+        # Только по одному идентификатору можно отправить похвалу
+        if not (lesson_key is None).__xor__(rating_key is None):
+            await self.log_service.log(
+                path='sendPraise',
+                session_id=session_id,
+                status=False,
+                value=f"{lesson_key} {rating_key}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неизвестный идентификатор оценки"
+            ).exception(HTTP_400_BAD_REQUEST)
+
+        try:
+            lesson_id = lesson_key and unzip_int(lesson_key)
+
+            rating_type = rating_key and rating_key[0]
+            lesson_id = unzip_int(rating_key[1:]) if rating_type == 'l' else lesson_id
+            work_id = unzip_int(rating_key[1:]) if rating_type == 'w' else None
+        except (ValueError, IndexError, TypeError) as e:
+            await self.log_service.log(
+                path='sendPraise',
+                session_id=session_id,
+                status=False,
+                value=f"rating_key: {rating_key}\n"
+                      f"lesson_key: {lesson_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неправильный идентификатор урока или работы"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
             child: Child = session.active_child
-
-            # Только по одному идентификатору можно отправить похвалу
-            if not (lesson_key is None).__xor__(rating_key is None):
-                await self.log_service.log(
-                    path='sendPraise',
-                    session_id=session_id,
-                    status=False,
-                    value=f"{lesson_key} {rating_key}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неизвестный идентификатор оценки"
-                ).exception(HTTP_400_BAD_REQUEST)
-
-            try:
-                lesson_id = lesson_key and unzip_int(lesson_key)
-
-                rating_type = rating_key and rating_key[0]
-                lesson_id = unzip_int(rating_key[1:]) if rating_type == 'l' else lesson_id
-                work_id = unzip_int(rating_key[1:]) if rating_type == 'w' else None
-            except (ValueError, IndexError, TypeError) as e:
-                await self.log_service.log(
-                    path='sendPraise',
-                    session_id=session_id,
-                    status=False,
-                    value=f"rating_key: {rating_key}\n"
-                          f"lesson_key: {lesson_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неправильный идентификатор урока или работы"
-                ).exception(HTTP_400_BAD_REQUEST)
 
             dnr = AioDnevnikruApi(self.httpx_client, session.dnevnik_token)
 
@@ -431,24 +431,24 @@ class DnevnikToolsService(BaseService[AppUnitOfWork]):
         return f"{parent_name} {verb} за «{text_marks}»{f" ({subject})" if subject else ''}{quote}"
 
     async def highlight_person(self, session_id: str, person_key: str) -> HighlightPersonApiResponse:
+        try:
+            person_id = unzip_int(person_key)
+        except (ValueError, TypeError) as e:
+            await self.log_service.log(
+                path='highlightPerson',
+                session_id=session_id,
+                status=False,
+                value=f"person_key: {person_key}\n"
+                      f"{e.__class__.__name__}: {e}"
+            )
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неправильный идентификатор одноклассника"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
-
-            try:
-                person_id = unzip_int(person_key)
-            except (ValueError, TypeError) as e:
-                await self.log_service.log(
-                    path='highlightPerson',
-                    session_id=session_id,
-                    status=False,
-                    value=f"person_key: {person_key}\n"
-                          f"{e.__class__.__name__}: {e}"
-                )
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неправильный идентификатор одноклассника"
-                ).exception(HTTP_400_BAD_REQUEST)
 
             dnr = AioDnevnikruApi(self.httpx_client, session.dnevnik_token)
 
@@ -479,23 +479,23 @@ class DnevnikToolsService(BaseService[AppUnitOfWork]):
             return HighlightPersonApiResponse()
 
     async def unhighlight_person(self, session_id: str, person_key: str) -> UnhighlightPersonApiResponse:
+        try:
+            person_id = unzip_int(person_key)
+        except (ValueError, TypeError) as e:
+            await self.log_service.log(
+                path='unhighlightPerson',
+                session_id=session_id,
+                status=False,
+                value=f"person_key: {person_key}\n"
+                      f"{e.__class__.__name__}: {e}")
+            raise ApiError(
+                type="ValueError",
+                errorMessage="Неправильный идентификатор одноклассника"
+            ).exception(HTTP_400_BAD_REQUEST)
+
         async with self.uow_factory() as uow:
             session = await check_session(session_id, uow.session_repository)  # Проверка и получение сессии
             parent: Parent = session.parent
-
-            try:
-                person_id = unzip_int(person_key)
-            except (ValueError, TypeError) as e:
-                await self.log_service.log(
-                    path='unhighlightPerson',
-                    session_id=session_id,
-                    status=False,
-                    value=f"person_key: {person_key}\n"
-                          f"{e.__class__.__name__}: {e}")
-                raise ApiError(
-                    type="ValueError",
-                    errorMessage="Неправильный идентификатор одноклассника"
-                ).exception(HTTP_400_BAD_REQUEST)
 
             highlighting_person = await uow.highlighting_person_repository.get_highlighting_person(parent.parent_id, person_id)
             if highlighting_person is None:

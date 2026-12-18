@@ -353,17 +353,21 @@ class SettingsService(BaseService[AppUnitOfWork]):
             me_referral = await uow.referral_repository.get_me_referral(parent.parent_id)  # Кто пригласил пользователя
             count_referrals = await uow.referral_repository.get_count_my_referrals(parent.parent_id)  # Сколько пригласил пользователь
 
-            is_parent = parent.parent_id != child.child_id
-            if is_parent:
-                children = await dnr.get_children(parent.parent_id)
-                children_id = [my_child['id'] for my_child in children]
-                count_relatives = len(children_id)
-                count_active_relatives = len(await uow.parent_repository.get_parents(children_id))
-            else:
-                parents = await dnr.get_me_relatives()
-                parents_id = [relative['person']['id'] for relative in parents]
-                count_relatives = len(parents_id)
-                count_active_relatives = len(await uow.parent_repository.get_parents(parents_id))
+            try:
+                is_parent = parent.parent_id != child.child_id
+                if is_parent:
+                    children = await dnr.get_children(parent.parent_id)
+                    children_id = [my_child['id'] for my_child in children]
+                    count_relatives = len(children_id)
+                    count_active_relatives = len(await uow.parent_repository.get_parents(children_id))
+                else:
+                    parents = await dnr.get_me_relatives()
+                    parents_id = [relative['person']['id'] for relative in parents]
+                    count_relatives = len(parents_id)
+                    count_active_relatives = len(await uow.parent_repository.get_parents(parents_id))
+            except BaseDnevnikruException as e:
+                if not await uow.session_repository.check_session_auth(session.session_id, dnr):
+                    raise SessionError(session_id=session.session_id) from e
 
             # Ссылка для приглашения
             link = URL(settings.URL).update_query(

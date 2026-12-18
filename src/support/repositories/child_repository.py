@@ -79,3 +79,13 @@ class ChildRepository(SqlAlchemyRepository[Child]):
             update['timezone'] = timezone
 
         return await self.update(update, Child.child_id == child_id)
+
+    async def get_children(self, children_ids: list[int]) -> list[Child]:
+        """
+        Получение детей (профилей) по их идентификаторам
+
+        :param children_ids: идентификаторы детей (профилей), взятые из Дневника.ру как person_id
+        :return: дети (профили), если такие существуют
+        """
+
+        return await self.get_multi(Child.child_id.in_(children_ids))

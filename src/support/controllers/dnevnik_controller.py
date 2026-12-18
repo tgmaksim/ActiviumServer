@@ -12,6 +12,7 @@ from ..schemas.dnevnik_schemas import (
     MarksSubjectRatingApiResponse,
     MarksRatingStatsApiResponse0x1B,
     MarksSubjectRatingApiResponse0x1D,
+    MarksSubjectRatingApiResponse0x5A,
 )
 
 from ...dependencies.auth import get_session_id
@@ -131,12 +132,27 @@ async def _getMarksSubjectRating0(
 
 
 @router.get(
-    "/getMarksSubjectRating/1",  # Начиная с версии API 1.18.0
+    "/getMarksSubjectRating/1",  # Начиная с версии API 1.18.0 и до версии 2.6.0
+    summary="Получение общего или предметного рейтинга",
+    description="Получение общего или предметного рейтинга в классе с изменением места пользователя",
+    response_model=MarksSubjectRatingApiResponse0x5A,
+    deprecated=True  # Устарела с версии API 2.6.0
+)
+async def _getMarksSubjectRating1(
+        ratingKey: Annotated[str, Query(description="Ключ от предмета или общий ключ", pattern=r'(?:[0-9a-z]{1,13}\.)?[0-9a-z]{1,13}', min_length=1, max_length=27)],
+        sessionId: str = Depends(get_session_id),
+        service: DnevnikService = Depends(get_dnevnik_service)
+) -> MarksSubjectRatingApiResponse0x5A:
+    return await service.getMarksSubjectRating(sessionId, ratingKey, api=1)
+
+
+@router.get(
+    "/getMarksSubjectRating/2",  # Начиная с версии API 2.6.0
     summary="Получение общего или предметного рейтинга",
     description="Получение общего или предметного рейтинга в классе с изменением места пользователя",
     response_model=MarksSubjectRatingApiResponse
 )
-async def _getMarksSubjectRating1(
+async def _getMarksSubjectRating2(
         ratingKey: Annotated[str, Query(description="Ключ от предмета или общий ключ", pattern=r'(?:[0-9a-z]{1,13}\.)?[0-9a-z]{1,13}', min_length=1, max_length=27)],
         sessionId: str = Depends(get_session_id),
         service: DnevnikService = Depends(get_dnevnik_service)
@@ -155,3 +171,29 @@ async def getFinalMarks0(
         service: DnevnikService = Depends(get_dnevnik_service)
 ) -> MarksFinalApiResponse:
     return await service.getFinalMarks(sessionId)
+
+
+@router.get(
+    "/getSchoolRating/0",
+    summary="Получение рейтинга по образовательной организации",
+    description="Получение рейтинга, в котором учитываются все пользователи сервиса в той же образовательной организации",
+    response_model=MarksSubjectRatingApiResponse
+)
+async def _getSchoolRating0(
+        sessionId: str = Depends(get_session_id),
+        service: DnevnikService = Depends(get_dnevnik_service)
+) -> MarksSubjectRatingApiResponse:
+    return await service.getGlobalRating(sessionId, school=True)
+
+
+@router.get(
+    "/getGlobalRating/0",
+    summary="Получение глобального рейтинга",
+    description="Получение рейтинга, в котором учитываются все пользователи сервиса",
+    response_model=MarksSubjectRatingApiResponse
+)
+async def _getGlobalRating0(
+        sessionId: str = Depends(get_session_id),
+        service: DnevnikService = Depends(get_dnevnik_service)
+) -> MarksSubjectRatingApiResponse:
+    return await service.getGlobalRating(sessionId, school=False)

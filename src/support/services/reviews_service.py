@@ -155,27 +155,27 @@ class ReviewsService(BaseService[AppUnitOfWork]):
             sessions = await uow.session_repository.get_sessions(review_id)
             firebase_tokens = {session.firebase_token for session in sessions}
 
-            # Отправка уведомлений о результате модерации
-            response = await send_notifications([Notification(
-                firebase_token=firebase_token,
-                title=title,
-                message=message,
-                channel=AppNotificationChannel.service,
-                data={"from_notification": "publish_review"}
-            ) for firebase_token in firebase_tokens])
+        # Отправка уведомлений о результате модерации
+        response = await send_notifications([Notification(
+            firebase_token=firebase_token,
+            title=title,
+            message=message,
+            channel=AppNotificationChannel.service,
+            data={"from_notification": "publish_review"}
+        ) for firebase_token in firebase_tokens])
 
-            # Логирование firebase
-            for firebase_token, result in (response.results if response else []):
-                status = result.exception is None
-                await self.log_service.log(
-                    ip='review_notification',
-                    path=firebase_token,
-                    status=status,
-                    value=f"{result.exception}: {result.exception.http_response} "
-                          f"{result.exception.cause} " if not status else str(result)
-                )
+        # Логирование firebase
+        for firebase_token, result in (response.results if response else []):
+            status = result.exception is None
+            await self.log_service.log(
+                ip='review_notification',
+                path=firebase_token,
+                status=status,
+                value=f"{result.exception}: {result.exception.http_response} "
+                      f"{result.exception.cause} " if not status else str(result)
+            )
 
-            return publish
+        return publish
 
     async def get_my_review(self, session_id: str) -> MyReviewApiResponse:
         async with self.uow_factory() as uow:

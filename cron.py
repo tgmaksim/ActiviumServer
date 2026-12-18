@@ -1,5 +1,5 @@
 import sys
-import locale
+import init
 import asyncio
 
 
@@ -7,7 +7,7 @@ if __name__ == '__main__':
     if len(sys.argv) < 2:
         raise ValueError("cron not found")
 
-    locale.setlocale(locale.LC_TIME, 'ru_RU.UTF-8')  # Для работы datetime
+    init.main()
 
     cron = sys.argv[1]
     if cron == "statistics":
@@ -19,5 +19,9 @@ if __name__ == '__main__':
     elif cron == "reload":
         from crons import reload
         asyncio.run(reload.main())
+    elif cron == "global-rating":
+        from crons import global_rating
+        printing = len(sys.argv) > 2 and sys.argv[2] == '--printing'
+        asyncio.run(global_rating.main(printing))
     else:
         raise ValueError("cron not found")

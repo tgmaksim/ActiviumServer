@@ -445,34 +445,34 @@ class LoginService(BaseService[AppUnitOfWork]):
             value=error
         )
 
-        async with self.uow_factory() as uow:
-            # Получение параметров для авторизации администратора образовательной организации
-            try:
-                dnevnik_data = await self._school_admin_dnevnik_auth(dnevnik_token)
-                assert dnevnik_data != 'no_admin', "Попытка авторизовать админа профилем не администратора"
-                name, person_id, school_id, timezone = dnevnik_data
-            except AssertionError as e:  # Необходимые права администратора образовательной организации не найдены
-                await log_exception(format_exception(e))
-                return HtmlResponse(
-                    name='auth_session_error.html',
-                    status_code=403,
-                    context={
-                        'reason': "Авторизоваться в качестве администратора ОО может только профиль с соответствующими "
-                                  "права в Дневнике.ру (EduSchoolAdministrator или EduStaff). Если Вы считаете, что "
-                                  "такие права есть, то обратитесь в поддержку (на сайте или через бота)"
-                    }
-                )
-            except Exception as e:
-                await log_exception(format_exception(e))
-                return HtmlResponse(
-                    name='error.html',
-                    status_code=500,
-                    context={
-                        'summary': "Произошла ошибка авторизации",
-                        'description': "Произошла ошибка при получении основных данных от дневника.ру. Авторизация прервана"
-                    }
-                )
+        # Получение параметров для авторизации администратора образовательной организации
+        try:
+            dnevnik_data = await self._school_admin_dnevnik_auth(dnevnik_token)
+            assert dnevnik_data != 'no_admin', "Попытка авторизовать админа профилем не администратора"
+            name, person_id, school_id, timezone = dnevnik_data
+        except AssertionError as e:  # Необходимые права администратора образовательной организации не найдены
+            await log_exception(format_exception(e))
+            return HtmlResponse(
+                name='auth_session_error.html',
+                status_code=403,
+                context={
+                    'reason': "Авторизоваться в качестве администратора ОО может только профиль с соответствующими "
+                              "права в Дневнике.ру (EduSchoolAdministrator или EduStaff). Если Вы считаете, что "
+                              "такие права есть, то обратитесь в поддержку (на сайте или через бота)"
+                }
+            )
+        except Exception as e:
+            await log_exception(format_exception(e))
+            return HtmlResponse(
+                name='error.html',
+                status_code=500,
+                context={
+                    'summary': "Произошла ошибка авторизации",
+                    'description': "Произошла ошибка при получении основных данных от дневника.ру. Авторизация прервана"
+                }
+            )
 
+        async with self.uow_factory() as uow:
             # Авторизация администратора образовательной организации с полученными данными
             await self._auth_school_admin(uow, user_id, name, person_id, school_id, timezone, dnevnik_token)
 

@@ -3,6 +3,7 @@ from typing import Callable, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .ad_repository import AdRepository
+from .global_rating_repository import GlobalRatingRepository
 from .hour_repository import HourRepository
 from .child_repository import ChildRepository
 from .cache_repository import CacheRepository
@@ -77,6 +78,7 @@ class AppUnitOfWork(SqlAlchemyUnitOfWork):
         self._teacher_session_repository: Optional[TeacherSessionRepository] = None
         self._web_session_repository: Optional[WebSessionRepository] = None
         self._web_version_repository: Optional[WebVersionRepository] = None
+        self._global_rating_repository: Optional[GlobalRatingRepository] = None
 
     @property
     def log_repository(self) -> LogRepository:
@@ -269,3 +271,9 @@ class AppUnitOfWork(SqlAlchemyUnitOfWork):
         if self._web_version_repository is None:
             self._web_version_repository = WebVersionRepository(self.queue)
         return self._web_version_repository
+
+    @property
+    def global_rating_repository(self) -> GlobalRatingRepository:
+        if self._global_rating_repository is None:
+            self._global_rating_repository = GlobalRatingRepository(self.queue)
+        return self._global_rating_repository

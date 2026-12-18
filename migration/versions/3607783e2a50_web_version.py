@@ -37,6 +37,8 @@ def upgrade() -> None:
     op.create_index('web_versions_created_at', 'web_versions', [sa.literal_column('created_at DESC')], unique=False)
     # ### end Alembic commands ###
 
+    op.execute("CREATE TRIGGER update_web_versions_updated_at BEFORE UPDATE ON web_versions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();")
+
 
 def downgrade() -> None:
     """Downgrade schema."""

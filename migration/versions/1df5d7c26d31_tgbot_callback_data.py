@@ -33,6 +33,8 @@ def upgrade() -> None:
     op.create_index('tgbot_callback_data_created_at', 'tgbot_callback_data', [sa.literal_column('created_at DESC')], unique=False)
     # ### end Alembic commands ###
 
+    op.execute("CREATE TRIGGER update_tgbot_callback_data_updated_at BEFORE UPDATE ON tgbot_callback_data FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();")
+
 
 def downgrade() -> None:
     """Downgrade schema."""

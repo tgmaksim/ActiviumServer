@@ -44,6 +44,9 @@ def upgrade() -> None:
     op.create_index('teacher_sessions_teacher_id_session_id', 'teacher_sessions', ['teacher_id', 'session_id'], unique=False)
     # ### end Alembic commands ###
 
+    op.execute("CREATE TRIGGER update_teachers_updated_at BEFORE UPDATE ON teachers FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();")
+    op.execute("CREATE TRIGGER update_teacher_sessions_updated_at BEFORE UPDATE ON teacher_sessions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();")
+
 
 def downgrade() -> None:
     """Downgrade schema."""

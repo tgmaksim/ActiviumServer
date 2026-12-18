@@ -34,6 +34,8 @@ def upgrade() -> None:
     op.create_index('web_sessions_life', 'web_sessions', ['session_id'], unique=False)
     # ### end Alembic commands ###
 
+    op.execute("CREATE TRIGGER update_web_sessions_updated_at BEFORE UPDATE ON web_sessions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();")
+
 
 def downgrade() -> None:
     """Downgrade schema."""

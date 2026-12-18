@@ -1,7 +1,7 @@
 from typing import Optional
 from datetime import timedelta
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 
 from dnevnikru import AioDnevnikruApi
 from ...dependencies.httpx import get_httpx_client
@@ -156,3 +156,20 @@ class SessionRepository(SqlAlchemyRepository[Session]):
         """
 
         return await self.update_many({'life': False}, func.now() - Session.created_at > lifetime)
+
+    async def get_active_sessions(self) -> list[Session]:
+        """
+        По одной самой последней активной сессии пользователей
+
+        :return: список сессий
+        """
+
+        statement = (
+            select(Session)
+            .where(Session.life == True, Session.dnevnik_token.is_not(None))
+            .distinct(Session.parent_id)
+            .order_by(Session.parent_id, Session.created_at.desc())
+        )
+
+        res = await self.queue.execute(statement)
+        return list(res.scalars().all())
