@@ -41,14 +41,32 @@
             </div>
         </div>
 
-        <!-- Рейтинг в классе -->
-        <button
-            class="marks-rating-button"
-            type="button"
-            @click="onClassRatingClick"
-        >
-            {{ strings.classRating }}
-        </button>
+        <!-- Рейтинги -->
+        <div class="marks-rating-buttons">
+            <button
+                class="marks-rating-button"
+                type="button"
+                @click="onClassRatingClick"
+            >
+                {{ strings.classRating }}
+            </button>
+
+            <button
+                class="marks-rating-button"
+                type="button"
+                @click="onGlobalRatingClick(RatingType.SCHOOL)"
+            >
+                {{ strings.schoolRating }}
+            </button>
+
+            <button
+                class="marks-rating-button"
+                type="button"
+                @click="onGlobalRatingClick(RatingType.GLOBAL)"
+            >
+                {{ strings.globalRating }}
+            </button>
+        </div>
 
         <!-- Переключение таблиц -->
         <div
@@ -133,6 +151,7 @@
         :rating-key="selectedSubjectRating.ratingKey"
         :subject="selectedSubjectRating.subject"
         :class-rating="selectedSubjectRating.classRating"
+        :rating-type="selectedSubjectRating.ratingType"
     />
 </template>
 
@@ -164,6 +183,7 @@ import SubjectMarksRow from "./components/SubjectMarksRow.vue";
 import MarksSkeleton from "./skeleton/MarksSkeleton.vue";
 import MarkRatingSheet from "@/components/rating/MarkRatingSheet.vue";
 import SubjectRatingSheet from "./rating/SubjectRatingSheet.vue";
+import { RatingType } from "@/views/rating/rating-view-model";
 import AdBanner from "@/components/AdBanner.vue";
 
 import type {
@@ -184,6 +204,7 @@ interface SelectedSubjectRating {
     ratingKey: string;
     subject: string | null;
     classRating: boolean;
+    ratingType: RatingType;
 }
 
 const settings = useSettingsStore();
@@ -502,6 +523,7 @@ function openSubjectRating(
         ratingKey,
         subject,
         classRating: false,
+        ratingType: RatingType.CLASS,
     };
 
     showSubjectRating.value = true;
@@ -523,6 +545,25 @@ function onClassRatingClick(): void {
         ratingKey,
         subject: null,
         classRating: true,
+        ratingType: RatingType.CLASS,
+    };
+
+    showSubjectRating.value = true;
+}
+
+/**
+ * Общий рейтинг школы или глобальный рейтинг.
+ */
+function onGlobalRatingClick(ratingType: RatingType): void {
+    const ratingKey = ratingType === RatingType.SCHOOL
+        ? "school"
+        : "global";
+
+    selectedSubjectRating.value = {
+        ratingKey,
+        subject: null,
+        classRating: false,
+        ratingType,
     };
 
     showSubjectRating.value = true;
@@ -648,12 +689,17 @@ function refreshMarks(): void {
     display: none;
 }
 
+.marks-rating-buttons {
+    display: flex;
+    gap: 4px;
+
+    margin: 10px 8px;
+}
+
 .marks-rating-button {
-    flex: 0 0 40px;
-
-    height: 40px;
-
-    margin: 10px 18px;
+    flex: 1;
+    min-width: 0;
+    height: 30px;
 
     border: 1px solid var(--stroke-bg);
     border-radius: 12px;
@@ -661,12 +707,15 @@ function refreshMarks(): void {
     background: var(--button-bg);
     color: var(--text-primary);
 
-    font-size: 14px;
+    font-size: 12px;
     font-weight: bold;
-    text-transform: uppercase;
 
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+}
+
+.marks-rating-button:active {
+    opacity: 0.75;
 }
 
 .marks-rating-button:active {
@@ -681,7 +730,7 @@ function refreshMarks(): void {
 
     gap: 2px;
 
-    margin: 6px 18px 10px;
+    margin: 6px 8px 10px;
     padding: 2px;
 
     border: 1px solid var(--stroke-bg);

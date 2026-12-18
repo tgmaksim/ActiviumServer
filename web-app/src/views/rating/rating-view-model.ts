@@ -264,22 +264,43 @@ export class MarkRatingViewModel
     }
 }
 
+export enum RatingType {
+    CLASS,
+    SCHOOL,
+    GLOBAL,
+}
+
 /**
  * Рейтинг по предмету или общий рейтинг класса.
+ */
+/**
+ * Рейтинг по предмету, классу, школе или глобальный рейтинг.
  */
 export class SubjectRatingViewModel
     extends RatingDataViewModel<MarksSubjectRatingResult> {
     static readonly CACHE_NAME = "subject_rating";
 
-    constructor() {
+    constructor(
+        private readonly getRatingType: () => RatingType = () => RatingType.CLASS,
+    ) {
         super({
             cacheName: SubjectRatingViewModel.CACHE_NAME,
             requestKey: "subjectRating",
             apiName: "subjectRating",
             errorKey: "errorMarks",
 
-            request: ratingKey =>
-                Dnevnik.getMarksSubjectRating(ratingKey),
+            request: ratingKey => {
+                switch (getRatingType()) {
+                    case RatingType.CLASS:
+                        return Dnevnik.getMarksSubjectRating(ratingKey);
+
+                    case RatingType.SCHOOL:
+                        return Dnevnik.getSchoolRating();
+
+                    case RatingType.GLOBAL:
+                        return Dnevnik.getGlobalRating();
+                }
+            },
         });
     }
 }

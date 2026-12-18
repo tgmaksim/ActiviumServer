@@ -1,64 +1,75 @@
 <template>
     <div class="rating-list">
-        <div
+        <template
             v-for="(person, index) in people"
             :key="person.personKey ?? `${person.name}-${index}`"
-            class="rating-person"
-            :class="{
-                'rating-person-old': person.isOldMark,
-            }"
         >
-            <span
-                v-if="showNumber"
-                class="rating-person-number"
+            <div
+                v-if="person.isEllipsis"
+                class="rating-ellipsis"
             >
-                {{
-                    person.number !== null
-                        ? strings.personNumber(person.number + 1)
-                        : ""
-                }}
-            </span>
+                …
+            </div>
 
-            <img
-                v-if="showMovement && person.isRatingUp === true"
-                class="rating-person-arrow"
-                :src="arrowUp"
-                alt=""
-            />
-
-            <img
-                v-else-if="showMovement && person.isRatingUp === false"
-                class="rating-person-arrow"
-                :src="arrowDown"
-                alt=""
-            />
-
-            <div class="rating-person-name">
-                <span>{{ person.name }}</span>
-
-                <button
-                    v-if="showOldMarkInfoButton && person.isOldMark"
-                    class="rating-info-button"
-                    type="button"
-                    :aria-label="strings.oldMarkInfo"
-                    @click="showOldMarkInfo"
+            <div
+                v-else
+                class="rating-person"
+                :class="{
+                    'rating-person-old': person.isOldMark,
+                }"
+            >
+                <span
+                    v-if="showNumber"
+                    class="rating-person-number"
                 >
-                    <img
-                        :src="infoIcon"
-                        alt=""
-                    />
-                </button>
-            </div>
+                    {{
+                        person.number !== null
+                            ? strings.personNumber(person.number + 1)
+                            : ""
+                    }}
+                </span>
 
-            <div class="rating-person-marks">
-                <MarkBadge
-                    v-for="(mark, markIndex) in person.marks"
-                    :key="markIndex"
-                    :mark="mark"
-                    size="rating"
+                <img
+                    v-if="showMovement && person.isRatingUp === true"
+                    class="rating-person-arrow"
+                    :src="arrowUp"
+                    alt=""
                 />
+
+                <img
+                    v-else-if="showMovement && person.isRatingUp === false"
+                    class="rating-person-arrow"
+                    :src="arrowDown"
+                    alt=""
+                />
+
+                <div class="rating-person-name">
+                    <span>{{ person.name }}</span>
+
+                    <button
+                        v-if="showOldMarkInfoButton && person.isOldMark"
+                        class="rating-info-button"
+                        type="button"
+                        :aria-label="strings.oldMarkInfo"
+                        @click="showOldMarkInfo"
+                    >
+                        <img
+                            :src="infoIcon"
+                            alt=""
+                        />
+                    </button>
+                </div>
+
+                <div class="rating-person-marks">
+                    <MarkBadge
+                        v-for="(mark, markIndex) in person.marks"
+                        :key="markIndex"
+                        :mark="mark"
+                        size="rating"
+                    />
+                </div>
             </div>
-        </div>
+        </template>
     </div>
 </template>
 
@@ -190,5 +201,14 @@ function showOldMarkInfo(): void {
 
 .rating-person-marks::-webkit-scrollbar {
     display: none;
+}
+
+.rating-ellipsis {
+    width: 100%;
+    padding: 4px 0;
+
+    color: var(--text-primary);
+    font-size: 20px;
+    text-align: center;
 }
 </style>

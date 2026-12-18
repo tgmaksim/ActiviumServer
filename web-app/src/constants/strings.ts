@@ -125,7 +125,9 @@ export const strings = {
         "Произошла ошибка при загрузке статистики урока",
 
     menuItemMarks: "Оценки",
-    classRating: "📊 Рейтинг в классе",
+    classRating: "📊 В классе",
+    schoolRating: "📊 В школе",
+    globalRating: "📊 Глобальный",
     oldMarkInfo: "Прошлое место в рейтинге",
     marksCurrent: "Текущий период",
     marksYear: "Год",
@@ -137,6 +139,10 @@ export const strings = {
         `Рейтинг в классе по предмету ${subject}`,
     classRatingInfo:
         "Общий рейтинг в классе по всем предметам",
+    schoolRatingInfo:
+        "Общий рейтинг в учреждении по всем предметам (обновляется каждый день)",
+    globalRatingInfo:
+        "Глобальный рейтинг по всем предметам среди пользователей Активиум (обновляется каждый день)",
     errorMarks: "Произошла ошибка при загрузке оценок",
 
     menuItemSchool: "Актив",

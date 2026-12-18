@@ -208,10 +208,11 @@ export interface MarksRatingStatsApiResponse
  * Результат общего или предметного рейтинга.
  */
 export interface MarksSubjectRatingResult extends ApiBase {
-    classId: 0x59;
+    classId: 0x69;
     rating: MarksOther[];
     oldMark: MarksOther | null;
     isRatingUp: boolean | null;
+    unrankedPosition: MarksOther | null;
 }
 
 /**
@@ -219,7 +220,7 @@ export interface MarksSubjectRatingResult extends ApiBase {
  */
 export interface MarksSubjectRatingApiResponse
     extends ApiResponse<MarksSubjectRatingResult | null> {
-    classId: 0x5A | 0x2;
+    classId: 0x6A | 0x2;
 }
 
 /**
@@ -257,13 +258,17 @@ const PATH_MARKS = "getMarks";
 const PATH_MARK_RATING_STATS = "getMarkRatingStats";
 const PATH_MARKS_SUBJECT_RATING = "getMarksSubjectRating";
 const PATH_FINAL_MARKS = "getFinalMarks";
+const PATH_SCHOOL_RATING = "getSchoolRating";
+const PATH_GLOBAL_RATING = "getGlobalRating";
 
 const SCHEDULE_VERSION = 1;
 const LESSON_RATING_STATS_VERSION = 0;
 const MARKS_VERSION = 0;
 const MARK_RATING_STATS_VERSION = 1;
-const MARKS_SUBJECT_RATING_VERSION = 1;
 const FINAL_MARKS_VERSION = 0;
+const MARKS_SUBJECT_RATING_VERSION = 2;
+const SCHOOL_RATING_VERSION = 0;
+const GLOBAL_RATING_VERSION = 0;
 
 /**
  * Получает расписание на несколько дней с домашними заданиями,
@@ -386,6 +391,32 @@ async function getFinalMarks(): Promise<MarksFinalApiResponse> {
     );
 }
 
+/**
+ * Получает общий рейтинг в учебном заведении.
+ */
+async function getSchoolRating(): Promise<MarksSubjectRatingApiResponse> {
+    return Request.get<MarksSubjectRatingApiResponse>(
+        [
+            PATH_PREFIX,
+            PATH_SCHOOL_RATING,
+            SCHOOL_RATING_VERSION,
+        ].join("/"),
+    );
+}
+
+/**
+ * Получает глобальный рейтинг.
+ */
+async function getGlobalRating(): Promise<MarksSubjectRatingApiResponse> {
+    return Request.get<MarksSubjectRatingApiResponse>(
+        [
+            PATH_PREFIX,
+            PATH_GLOBAL_RATING,
+            GLOBAL_RATING_VERSION,
+        ].join("/"),
+    );
+}
+
 export const Dnevnik = {
     getSchedule,
     getLessonRatingStats,
@@ -393,4 +424,6 @@ export const Dnevnik = {
     getMarksRatingStats,
     getMarksSubjectRating,
     getFinalMarks,
+    getSchoolRating,
+    getGlobalRating,
 };

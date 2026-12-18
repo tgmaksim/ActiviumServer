@@ -38,6 +38,7 @@ import { Utilities } from "@/utils/utils";
 import { setShownCacheError } from "@/ui-core/state-utils";
 
 import {
+    RatingType,
     SubjectRatingViewModel,
 } from "@/views/rating/rating-view-model";
 
@@ -55,10 +56,12 @@ const props = withDefaults(
         ratingKey: string;
         subject?: string | null;
         classRating?: boolean;
+        ratingType?: RatingType;
     }>(),
     {
         subject: null,
         classRating: false,
+        ratingType: RatingType.CLASS,
     },
 );
 
@@ -66,7 +69,9 @@ const emit = defineEmits<{
     "update:modelValue": [value: boolean];
 }>();
 
-const ratingViewModel = new SubjectRatingViewModel();
+const ratingViewModel = new SubjectRatingViewModel(
+    () => props.ratingType,
+);
 
 const isOpen = computed({
     get: () => props.modelValue,
@@ -101,6 +106,14 @@ const infoText = computed(() => {
         return strings.subjectRatingInfo(props.subject);
     }
 
+    if (props.ratingType === RatingType.SCHOOL) {
+        return strings.schoolRatingInfo;
+    }
+
+    if (props.ratingType === RatingType.GLOBAL) {
+        return strings.globalRatingInfo;
+    }
+
     return "";
 });
 
@@ -108,6 +121,7 @@ watch(
     () => [
         props.modelValue,
         props.ratingKey,
+        props.ratingType,
     ] as const,
     ([opened, ratingKey]) => {
         if (!opened) {
