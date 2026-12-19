@@ -1,3 +1,4 @@
+import re
 import json
 import time
 import asyncio
@@ -420,7 +421,10 @@ class MarksNotificationWorker(BaseBackground):
     def _get_mark_url(self, mark: str, mark_type: str) -> Optional[str]:
         """Ссылка на статический ресурс с картинкой оценки"""
 
-        relative_path = ('marks', f'{mark}.{mark_type}.png')
+        filename = f'{mark}.{mark_type}.png'
+        safe_name = re.sub(r'[\\/*?:"<>|]', "_", filename)  # Если в оценке есть запрещенные символы
+
+        relative_path = ('marks', safe_name)
         path = Path(settings.WWW_PATH, *relative_path)
 
         # Если картинка такой оценки ранее не была создана, то она рисуется
