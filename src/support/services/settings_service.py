@@ -4,7 +4,7 @@ from typing import Callable, Optional, Union
 
 from yarl import URL
 from httpx import AsyncClient
-from starlette.status import HTTP_404_NOT_FOUND
+from starlette.status import HTTP_404_NOT_FOUND, HTTP_401_UNAUTHORIZED
 
 from ...config.project_config import settings
 
@@ -218,6 +218,12 @@ class SettingsService(BaseService[AppUnitOfWork]):
                 await uow.statistic_repository.add_statistic(parent.parent_id, StatName.turnOffMarksNotifications)
                 return SwitchMarksNotificationsApiResponse()
 
+            if session.firebase_token in (None, 'null', 'None'):
+                raise ApiError(
+                    type="NotificationsError",
+                    errorMessage="Разрешите уведомления и перезапустите приложение, чтобы включить функцию"
+                ).exception(HTTP_401_UNAUTHORIZED)
+
             # Проверка существования ребенка (профиля)
             if child_id != session.active_child_id:
                 if not await self._check_child(uow, session, child_id):
@@ -289,6 +295,12 @@ class SettingsService(BaseService[AppUnitOfWork]):
                 await uow.ea_notification_repository.turn_off(session_id, child_id)
                 await uow.statistic_repository.add_statistic(parent.parent_id, StatName.turnOffEANotifications)
                 return SwitchEANotificationsApiResponse()
+
+            if session.firebase_token in (None, 'null', 'None'):
+                raise ApiError(
+                    type="NotificationsError",
+                    errorMessage="Разрешите уведомления и перезапустите приложение, чтобы включить функцию"
+                ).exception(HTTP_401_UNAUTHORIZED)
 
             # Проверка существования ребенка (профиля)
             if child_id != session.active_child_id:

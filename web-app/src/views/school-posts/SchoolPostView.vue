@@ -105,6 +105,10 @@ const schoolPostViewModel = new SchoolPostViewModel(
     },
 );
 
+const post = ref<SchoolPost>({
+    ...props.post,
+});
+
 const viewState = computed(
     () => schoolPostViewModel.viewState.value,
 );
@@ -116,7 +120,7 @@ const likeState = computed(
 const frameUrl = computed(() => {
     try {
         const url = new URL(
-            props.post.postUrl,
+            post.value.postUrl,
             window.location.origin,
         );
 
@@ -127,7 +131,7 @@ const frameUrl = computed(() => {
 
         return url.toString();
     } catch {
-        return props.post.postUrl;
+        return post.value.postUrl;
     }
 });
 
@@ -158,7 +162,7 @@ function sendViewed(): void {
     viewSent = true;
 
     void schoolPostViewModel.viewPost(
-        props.post.postId,
+        post.value.postId,
     );
 }
 
@@ -285,8 +289,8 @@ function toggleLike(): void {
     }
 
     void schoolPostViewModel.likePost(
-        props.post.postId,
-        !props.post.hasMyLike,
+        post.value.postId,
+        !post.value.hasMyLike,
     );
 }
 
@@ -296,6 +300,10 @@ function toggleLike(): void {
 watch(viewState, state => {
     switch (state.type) {
         case "success":
+            post.value = {
+                ...state.data.post,
+            };
+
             updateFrameCounter(
                 "updateCountViewings",
                 state.data.post.countViewings,
@@ -317,6 +325,10 @@ watch(viewState, state => {
 watch(likeState, state => {
     switch (state.type) {
         case "success":
+            post.value = {
+                ...state.data.post,
+            };
+
             updateFrameCounter(
                 "updateCountLikes",
                 state.data.post.countLikes,
