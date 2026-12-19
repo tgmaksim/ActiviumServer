@@ -1447,7 +1447,8 @@ class DnevnikService(BaseService[AppUnitOfWork]):
             dnr = AioDnevnikruApi(self.httpx_client, session.dnevnik_token)
 
             try:
-                marks, periods = await gather(
+                _subjects, marks, periods = await gather(
+                    CacheService.get_subjects(uow.cache_repository, dnr, session, child),
                     dnr.get_person_final_marks(child.child_id, child.group_id),
                     CacheService.get_periods(uow.cache_repository, dnr, session, child)
                 )
@@ -1458,7 +1459,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
 
             works = {work['id']: work for work in marks['works']}
             work_types_id = {work['workType'] for work in marks['works']}
-            subjects = {subject['id']: subject['name'] for subject in marks['subjects']}
+            subjects = {subject['id']: subject['name'] for subject in _subjects}
 
             work_types = await CacheService.get_work_types(uow.cache_repository, dnr, session, child, work_types_id)
 
