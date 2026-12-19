@@ -1561,7 +1561,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                             work=None,
                             created=None
                         )]
-                    ) if has_old_mark else None,
+                    ) if has_old_mark and my_row else None,
                     isRatingUp=is_rating_up,
                     unrankedPosition=MarksOther(
                         number=my_row.school_number if school else my_row.global_number,
@@ -1574,6 +1574,6 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                             work=None,
                             created=None
                         )]
-                    ) if all(row.child_id != child.child_id for row in global_rating) else None
+                    ) if all(row.child_id != child.child_id for row in global_rating) and my_row else None
                 )
             )

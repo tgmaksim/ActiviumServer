@@ -4,6 +4,7 @@ from typing import Callable, Literal
 from datetime import datetime, timezone, timedelta
 
 from httpx import AsyncClient
+from src.integration.telegram import admin_notifier
 from dnevnikru import AioDnevnikruApi, RequestTimeoutException, DnevnikruApiException
 
 from ...models import Child
@@ -221,6 +222,11 @@ class GlobalRatingService(BaseService[AppUnitOfWork]):
                 method='PUT',
                 value="Global rating recalculated"
             )
+
+        try:
+            await admin_notifier.send_to_admin("Глобальный рейтинг пересчитан")
+        except Exception as e:
+            logs.append(format_exception(e))
 
         for log in logs:
             await self.log_service.log(
