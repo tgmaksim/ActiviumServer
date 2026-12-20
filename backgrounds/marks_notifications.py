@@ -20,21 +20,23 @@ from backgrounds.base_background import BaseBackground
 from firebase.messaging import send_notifications, Notification, AppNotificationChannel, FCMResult
 
 from src.models import Session
-from src.utils.cache import CacheService
+from src.models.child_model import Child
+from src.support.repositories.app_uow import AppUnitOfWork
+from src.models.marks_notification_model import MarksNotification
+from src.support.repositories.cache_repository import CacheRepository
+from src.support.repositories.marks_notification_repository import MarksNotificationRepository
 
+from src.utils.cache import CacheService
 from src.utils.exception import format_exception
 
 from dnevnikru import AioDnevnikruApi, BaseDnevnikruException
 
 from src.utils.zip_int import zip_int
-from src.models.child_model import Child
 from src.config.project_config import settings
 from src.services.log_service import LogService
 from src.dependencies.uow import get_log_uow_factory
 from src.support.schemas.dnevnik_schemas import MarkLog
 from src.repositories.statistic_repository import StatName
-from src.support.repositories.app_uow import AppUnitOfWork
-from src.models.marks_notification_model import MarksNotification
 
 
 CYCLE_SECONDS = 10 * 60
@@ -73,9 +75,9 @@ class MarksNotificationWorker(BaseBackground):
                 child_id: Optional[int] = None
                 try:
                     async with self.uow_factory() as uow:
-                        children_count = await self._children_count(uow)
+                        children_count = await self._children_count(uow.marks_notification_repository)
                         # Сессии одного ребенка с включенными уведомлениями для следующей обработки
-                        rows = await self._acquire_child(uow)
+                        rows = await self._acquire_child(uow.marks_notification_repository)
                         child_id = rows[0].child_id if rows else None
 
                         # Уведомления, которые нужно отправить
@@ -108,16 +110,16 @@ class MarksNotificationWorker(BaseBackground):
                 await asyncio.sleep(sleep_time)
 
     @classmethod
-    async def _children_count(cls, uow: AppUnitOfWork) -> int:
+    async def _children_count(cls, marks_notification_repository: MarksNotificationRepository) -> int:
         """Количество детей, у которых включена функция"""
 
-        return await uow.marks_notification_repository.get_count()
+        return await marks_notification_repository.get_count()
 
     @classmethod
-    async def _acquire_child(cls, uow: AppUnitOfWork) -> list[MarksNotification]:
+    async def _acquire_child(cls, marks_notification_repository: MarksNotificationRepository) -> list[MarksNotification]:
         """Следующие пользователи, которым нужно отправить уведомление по ребенку"""
 
-        return await uow.marks_notification_repository.get_next_child()
+        return await marks_notification_repository.get_next_child()
 
     async def _process_child(self, uow: AppUnitOfWork, rows: list[MarksNotification]) -> tuple[
         list[tuple[str, dict, Optional[str]]],
@@ -167,7 +169,9 @@ class MarksNotificationWorker(BaseBackground):
                 try:
                     if period is None:
                         # Запрашивается текущий отчетный период (из кэша или от Дневника.ру)
-                        period = await CacheService.get_period(uow.cache_repository, dnr, main_row.session, child, datetime.now(UTC).date())
+                        period = await CacheService.get_period(
+                            uow.cache_repository, dnr, main_row.session.session_id, child.child_id, child.group_id,
+                            datetime.now(UTC).date())
 
                     # Запрашиваются все оценки и имя ребенка
                     marks, new_marks, deleted_marks, updated_marks, profile = await self._fetch_marks(
@@ -268,7 +272,7 @@ class MarksNotificationWorker(BaseBackground):
         result, result_final, _subjects = await gather(
             dnr.get_person_marks(child.child_id, child.group_id, from_date, to_date),
             dnr.get_person_final_marks(child.child_id, child.group_id),
-            CacheService.get_subjects(uow.cache_repository, dnr, session, child)
+            CacheService.get_subjects(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id)
         )
 
         subjects = {subject['id']: subject['name'] for subject in _subjects}
@@ -296,11 +300,15 @@ class MarksNotificationWorker(BaseBackground):
 
         # Новые оценки
         if difference := set_result.difference(set_current_marks):
-            new_marks = await cls.create_mark_list(uow, dnr, session, child, result, subjects, difference, result_by_id)
+            new_marks = await cls.create_mark_list(
+                uow.cache_repository, dnr, session.session_id, child.child_id, child.school_id,
+                result, subjects, difference, result_by_id)
 
         # Удаленные оценки
         if difference := set_current_marks.difference(set_result):
-            deleted_marks = await cls.create_mark_list(uow, dnr, session, child, current_marks, subjects, difference, current_marks_by_id)
+            deleted_marks = await cls.create_mark_list(
+                uow.cache_repository, dnr, session.session_id, child.child_id, child.school_id,
+                current_marks, subjects, difference, current_marks_by_id)
 
         # Измененные оценки
         difference = {
@@ -310,7 +318,8 @@ class MarksNotificationWorker(BaseBackground):
         }
         if difference:
             updated_marks = await cls.create_mark_list(
-                uow, dnr, session, child, result, subjects, difference, result_by_id, current_marks_by_id)
+                uow.cache_repository, dnr, session.session_id, child.child_id, child.school_id,
+                result, subjects, difference, result_by_id, current_marks_by_id)
 
         profile = await task_profile  # Ожидание завершения, если еще в процессе
 
@@ -318,15 +327,15 @@ class MarksNotificationWorker(BaseBackground):
 
     @classmethod
     async def create_mark_list(cls,
-            uow: AppUnitOfWork, dnr: AioDnevnikruApi,
-            session: Session, child: Child,
+            cache_repository: CacheRepository, dnr: AioDnevnikruApi,
+            session_id: str, child_id: int, school_id: int,
             result: list[dict], subjects: dict[int, str],
             ids: set[int], marks_by_id: dict[int, dict], old_marks: dict[int, dict] = None
     ) -> list[dict]:
         if old_marks is None:
             old_marks = {}
 
-        work_types, works = await cls._get_works(uow, dnr, session, child, result)
+        work_types, works = await cls._get_works(cache_repository, dnr, session_id, child_id, school_id, result)
 
         return [
             {
@@ -344,15 +353,15 @@ class MarksNotificationWorker(BaseBackground):
     @classmethod
     async def _get_works(
             cls,
-            uow: AppUnitOfWork, dnr: AioDnevnikruApi,
-            session: Session, child: Child,
+            cache_repository: CacheRepository, dnr: AioDnevnikruApi,
+            session_id: str, child_id: int, school_id: int,
             result: list[dict]
     ) -> tuple[dict[int, str], dict[int, dict]]:
         work_types_ids: set[int] = {mark['workType'] for mark in result}
         works_ids: list[int] = [mark['work'] for mark in result]
 
         _work_types, _works = await gather(
-            CacheService.get_work_types(uow.cache_repository, dnr, session, child, work_types_ids),
+            CacheService.get_work_types(cache_repository, dnr, session_id, child_id, school_id, work_types_ids),
             dnr.get_works(works_ids)
         )
 

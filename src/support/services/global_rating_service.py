@@ -7,8 +7,6 @@ from httpx import AsyncClient
 from src.integration.telegram import admin_notifier
 from dnevnikru import AioDnevnikruApi, RequestTimeoutException, DnevnikruApiException
 
-from ...models import Child
-
 from ...services.log_service import LogService
 from ...services.base_service import BaseService
 from ..repositories.app_uow import AppUnitOfWork
@@ -57,116 +55,176 @@ class GlobalRatingService(BaseService[AppUnitOfWork]):
         try:
             await self._recalculate(printing)
         except Exception as e:
-            await self.log_service.log(
-                ip='127.0.0.1',
-                path='global_rating',
-                status=False,
-                value=format_exception(e)
-            )
+            await self.log(e)
             if printing:
                 print("Произошла ошибка, подробнее в логах")
+
+    async def log(self, e: Exception):
+        await self.log_service.log(
+            ip='127.0.0.1',
+            path='global_rating',
+            status=False,
+            value=format_exception(e)
+        )
 
     async def _recalculate(self, printing: bool = False):
         if printing:
             print("Пересчет глобального рейтинга...")
 
-        logs = []
+        children: dict[int, tuple[str, int, int, int]]  # child_id -> name, school_id, group_id, timezone
+        children_result: dict[int, tuple[str, float, str, int, int]]  # child_id -> name, avg, mood, school_number, global_number
 
+        children_result, children = await self._get_children_with_result(printing)
+
+        if printing:
+            print("Получены все необходимые данные о среднем балле по предметам")
+
+        self._calculate_school_ratings(children_result, children)
+        self._calculate_global_rating(children_result)
+
+        if printing:
+            print("Школьные и глобальный рейтинги подсчитаны")
+
+        await self._save_rating(children_result)
+
+        try:
+            await admin_notifier.send_to_admin("📈 Глобальный рейтинг пересчитан")
+        except Exception as e:
+            await self.log(e)
+
+        if printing:
+            print("Работа завершена!")
+
+    async def _get_children_with_result(self, printing: bool = False) -> tuple[dict[int, tuple[str, float, str, int, int]], dict[int, tuple[str, int, int, int]]]:
+        dnrs: dict[int, AioDnevnikruApi]  # parent_id -> dnr
+        children: dict[int, tuple[str, int, int, int]]  # child_id -> name, school_id, group_id, timezone
+        parent_children: dict[int, list[int]]  # parent_id -> list (child_id)
+
+        dnrs, children, parent_children = await self._get_children_data()
+
+        if printing:
+            print("Получены все необходимые сессии и дети (профили)")
+
+        return await self._get_children_result(dnrs, children, parent_children), children
+
+    async def _get_children_data(self) -> tuple[dict[int, AioDnevnikruApi], dict[int, tuple[str, int, int, int]], dict[int, list[int]]]:
         dnrs: dict[int, AioDnevnikruApi] = {}  # parent_id -> dnr
-        children: dict[int, tuple[Child, str]] = {}  # child_id -> child, name
+        children: dict[int, tuple[str, int, int, int]] = {}  # child_id -> name, school_id, group_id, timezone
         parent_children: dict[int, list[int]] = {}  # parent_id -> list (child_id)
 
         # Получение активных сессий и всех детей (профилей), которые связаны с ними
         async with self.uow_factory() as uow:
             active_sessions = await uow.session_repository.get_active_sessions()
 
-            children_ids: set[int] = set()
             children_names: dict[int, str] = {}
             delete_sessions = []
 
             for i, session in enumerate(active_sessions):
-                dnrs[session.parent_id] = dnr = AioDnevnikruApi(self.httpx_client, session.dnevnik_token)
+                dnr = AioDnevnikruApi(self.httpx_client, session.dnevnik_token)
 
                 try:
                     context = await self.repeat_get_context(dnr)
                 except DnevnikruApiException:
                     delete_sessions.append(i)  # Удаление сессии, которая не работает
                 except Exception as e:
-                    logs.append(format_exception(e))
+                    await self.log(e)
                     delete_sessions.append(i)  # Удаление сессии, которая не работает
                 else:
-                    if session.parent_id == session.active_child_id:  # Сессия ребенка
-                        children[session.active_child_id] = (session.active_child, context['shortName'])
-                        parent_children[session.parent_id] = [session.active_child_id]
-                    else:
-                        children_dict = {child['personId']: child['shortName'] for child in context['children']}
-                        children_ids.update(children_dict.keys())
-                        parent_children[session.parent_id] = list(children_dict.keys())
-                        children_names.update(children_dict)
+                    dnrs[session.parent_id] = dnr
 
-            children_list = await uow.child_repository.get_children(list(children_ids))
-            children.update({child.child_id: (child, children_names[child.child_id]) for child in children_list})
+                    if session.parent_id == session.active_child_id:  # Сессия ребенка
+                        parent_children[session.parent_id] = [session.active_child_id]
+                        children[session.active_child_id] = (
+                            context['shortName'],
+                            session.active_child.school_id,
+                            session.active_child.group_id,
+                            session.active_child.timezone
+                        )
+                    else:
+                        parent_children[session.parent_id] = []
+
+                        for child_data in context['children']:
+                            child_id = child_data['personId']
+
+                            parent_children[session.parent_id].append(child_id)
+                            children_names[child_id] = child_data['shortName']
+
+            children_list = await uow.child_repository.get_children(list(children_names))
+            children.update({child.child_id: (
+                children_names[child.child_id],
+                child.school_id,
+                child.group_id,
+                child.timezone
+            ) for child in children_list})
 
             for delete_session_index in reversed(delete_sessions):
                 active_sessions.pop(delete_session_index)
 
-        if printing:
-            print("Получены все необходимые сессии и дети (профили)")
+        return dnrs, children, parent_children
 
-        children_result: dict[int, tuple[str, float, str, int, int]] = {}  # child_id -> name, avg, mood, global_number, school_number
-        groups_avg: dict[int, list[dict]] = {}  # group_id -> group_avg_marks
+    async def _get_children_result(self, dnrs: dict[int, AioDnevnikruApi], children: dict[int, tuple[str, int, int, int]], parent_children: dict[int, list[int]]):
+        children_result: dict[int, tuple[str, float, str, int, int]] = {}  # child_id -> name, avg, mood, school_number, global_number
+        processed_groups: set[int] = set()
 
         # Получение средний баллов по предметам в группах для каждого ребенка (профиля)
-        for session in active_sessions:
-            for child_id in parent_children[session.parent_id]:
-                if child_id in children_result:
+        for parent_id, child_ids in parent_children.items():
+            dnr = dnrs[parent_id]
+
+            for child_id in child_ids:
+                if child_id in children_result:  # Один ребенок (профиль) может быть у нескольких сессий
                     continue
 
-                child, _ = children[child_id]
-                dnr = dnrs[session.parent_id]
+                name, _, group_id, offset_timezone = children[child_id]
 
-                if child.group_id in groups_avg:
+                if group_id in processed_groups:
                     continue
 
                 try:
-                    periods = await dnr.get_reporting_periods(child.group_id)
-                    tz = timezone(timedelta(seconds=child.timezone))
+                    periods = await dnr.get_reporting_periods(group_id)
+                    tz = timezone(timedelta(seconds=offset_timezone))
                     active_period = CacheService.get_active_period(periods, datetime.now(tz).date())
 
                     start = active_period['start']
                     finish = active_period['finish']
 
-                    groups_avg[child.group_id] = await dnr.get_group_avg_marks(child.group_id, start, finish)
-                    await asyncio.sleep(1)  # Задержка между запросами оценок
+                    group_avg = await dnr.get_group_avg_marks(group_id, start, finish)
                 except Exception as e:
-                    logs.append(format_exception(e))
-
-        if printing:
-            print("Получены все необходимые данные о среднем балле по предметам")
-
-        # Подсчет среднего балла для каждого ребенка (профиля)
-        for group_avg in groups_avg.values():
-            for person in group_avg:
-                if person['person'] not in children or (count := len(person['per-subject-averages'])) == 0:
+                    await self.log(e)
                     continue
 
-                child, name = children[person['person']]
+                # Подсчет среднего балла для каждого ребенка (профиля) в группе
+                for person in group_avg:
+                    person_id = person['person']
+                    if person_id not in children or not (count := len(person['per-subject-averages'])):
+                        continue
 
-                sum_marks = sum(float(mark['avg-mark-value'].replace(',', '.')) for mark in person['per-subject-averages'])
-                avg_mark = round(sum_marks / count, 2)
-                mood = mark5_moods[round(avg_mark)]
+                    sum_marks = sum(
+                        float(mark['avg-mark-value'].replace(',', '.'))
+                        for mark in person['per-subject-averages']
+                    )
+                    avg_mark = round(sum_marks / count, 2)
+                    mood = mark5_moods[round(avg_mark)]
 
-                children_result[child.child_id] = (name, avg_mark, mood, -1, -1)
+                    children_result[person_id] = (
+                        children[person_id][0], avg_mark, mood, -1, -1
+                    )
 
+                del group_avg
+                processed_groups.add(group_id)
+
+        return children_result
+
+    @classmethod
+    def _calculate_school_ratings(cls, children_result: dict[int, tuple[str, float, str, int, int]], children: dict[int, tuple[str, int, int, int]]):
         # Разделение детей (профилей) на образовательные организации
         schools_rating: dict[int, list[tuple[float, int]]] = {}  # school_id -> list (avg, child_id)
         for child_id in children_result:
-            child, _ = children[child_id]
+            school_id = children[child_id][1]
 
-            if schools_rating.get(child.school_id) is None:
-                schools_rating[child.school_id] = []
+            if schools_rating.get(school_id) is None:
+                schools_rating[school_id] = []
 
-            schools_rating[child.school_id].append((children_result[child_id][1], child_id))
+            schools_rating[school_id].append((children_result[child_id][1], child_id))
 
         # Сортировка рейтинга для каждой образовательной организации
         for school in schools_rating:
@@ -182,23 +240,27 @@ class GlobalRatingService(BaseService[AppUnitOfWork]):
                 name, _, mood, _, _ = children_result[child_id]
                 children_result[child_id] = (name, avg_mark, mood, last_position, -1)
 
+    @classmethod
+    def _calculate_global_rating(cls, children_result: dict[int, tuple[str, float, str, int, int]]):
         # Сортировка глобального рейтинга
-        global_rating: list[tuple[float, int]] = [(avg_mark, child_id) for child_id, (_, avg_mark, _, _, _) in children_result.items()]
-        global_rating.sort(reverse=True)
+        global_rating = sorted(
+            children_result,
+            key=lambda ci: children_result[ci][1],
+            reverse=True
+        )
 
         last_position = 0
         last_avg = None
-        for i, (avg_mark, child_id) in enumerate(global_rating):
+        for i, child_id in enumerate(global_rating):
+            name, avg_mark, mood, school_number, _ = children_result[child_id]
+
             if avg_mark != last_avg:
                 last_position = i
             last_avg = avg_mark
 
-            name, _, mood, school_number, _ = children_result[child_id]
             children_result[child_id] = (name, avg_mark, mood, school_number, last_position)
 
-        if printing:
-            print("Школьные и глобальный рейтинги подсчитаны")
-
+    async def _save_rating(self, children_result: dict[int, tuple[str, float, str, int, int]]):
         async with self.uow_factory() as uow:
             # Запись всего получившегося рейтинга
             await uow.global_rating_repository.put_ratings([
@@ -222,19 +284,3 @@ class GlobalRatingService(BaseService[AppUnitOfWork]):
                 method='PUT',
                 value="Global rating recalculated"
             )
-
-        try:
-            await admin_notifier.send_to_admin("Глобальный рейтинг пересчитан")
-        except Exception as e:
-            logs.append(format_exception(e))
-
-        for log in logs:
-            await self.log_service.log(
-                ip='127.0.0.1',
-                path='global_rating',
-                status=False,
-                value=log
-            )
-
-        if printing:
-            print("Работа завершена!")

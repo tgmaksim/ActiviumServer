@@ -274,7 +274,7 @@ class DnevnikToolsService(BaseService[AppUnitOfWork]):
                         dnr.get_person_marks_by_lesson(child.child_id, lesson_id) if lesson_id is not None
                         else dnr.get_person_marks_by_work(child.child_id, work_id)
                     ),
-                    CacheService.get_subjects(uow.cache_repository, dnr, session, child)
+                    CacheService.get_subjects(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id)
                 )
             except BaseDnevnikruException as e:
                 if not await uow.session_repository.check_session_auth(session.session_id, dnr):

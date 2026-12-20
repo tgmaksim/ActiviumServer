@@ -184,8 +184,9 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                     CacheService.get_period(
                         uow.cache_repository,
                         dnr,
-                        session,
-                        child,
+                        session.session_id,
+                        child.child_id,
+                        child.group_id,
                         now.date()
                     ),
                     self._get_extracurricular_activities(
@@ -509,8 +510,8 @@ class DnevnikService(BaseService[AppUnitOfWork]):
 
         # Одновременное получение названий типов работ, имен одноклассников, выделенных одноклассников
         work_types, persons, _highlighting_persons = await gather(
-            CacheService.get_work_types(cache_repository, dnr, session, child, work_types_id),
-            CacheService.get_persons_name(cache_repository, dnr, session, child, persons_id),
+            CacheService.get_work_types(cache_repository, dnr, session.session_id, child.child_id, child.school_id, work_types_id),
+            CacheService.get_persons_name(cache_repository, dnr, session.session_id, child.child_id, child.group_id, persons_id),
             highlighting_person_repository.get_highlighting_persons(session.parent_id)
         )
 
@@ -922,12 +923,13 @@ class DnevnikService(BaseService[AppUnitOfWork]):
         # Если есть оценки за экзамен или отчетный период
         if period_works:
             work_types, _periods = await gather(
-                CacheService.get_work_types(cache_repository, dnr, session, child, work_types_id),
-                CacheService.get_periods(cache_repository, dnr, session, child)
+                CacheService.get_work_types(cache_repository, dnr, session.session_id, child.child_id, child.school_id, work_types_id),
+                CacheService.get_periods(cache_repository, dnr, session.session_id, child.child_id, child.group_id)
             )
             periods = {_period['number']: _period for _period in _periods}
         else:
-            work_types = await CacheService.get_work_types(cache_repository, dnr, session, child, work_types_id)
+            work_types = await CacheService.get_work_types(cache_repository, dnr, session.session_id,
+                                                           child.child_id, child.school_id, work_types_id)
 
         marks: list[MarkLast] = []
 
@@ -987,7 +989,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
         """
 
         now = datetime_now(child.timezone).date()
-        active_period = await CacheService.get_period(cache_repository, dnr, session, child, now)
+        active_period = await CacheService.get_period(cache_repository, dnr, session.session_id, child.child_id, child.group_id, now)
 
         start = datetime.fromisoformat(active_period['start']).date()
         finish = datetime.fromisoformat(active_period['finish']).date()
@@ -997,7 +999,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
             dnr.get_person_marks(child.child_id, child.group_id, start, finish),
             dnr.get_group_avg_marks(child.group_id, start, finish),
             dnr.get_person_final_marks(child.child_id, child.group_id),
-            CacheService.get_subjects(cache_repository, dnr, session, child)
+            CacheService.get_subjects(cache_repository, dnr, session.session_id, child.child_id, child.group_id)
         )
 
         avg_marks: dict[int, dict] = {}  # Средние баллы ребенка (профиля)
@@ -1013,7 +1015,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
 
         _lessons, work_types = await gather(
             dnr.get_many_lessons([mark['lesson'] for mark in _marks]),
-            CacheService.get_work_types(cache_repository, dnr, session, child, work_types_id)
+            CacheService.get_work_types(cache_repository, dnr, session.session_id, child.child_id, child.school_id, work_types_id)
         )
 
         lessons = {lesson['id']: lesson for lesson in _lessons}
@@ -1118,7 +1120,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                     raise
 
                 persons_id: set[int] = {mark['person'] for mark in _marks}
-                persons = await CacheService.get_persons_name(uow.cache_repository, dnr, session, child, persons_id)
+                persons = await CacheService.get_persons_name(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id, persons_id)
 
                 marks = []
                 others_marks = []
@@ -1165,7 +1167,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
             try:
                 lesson, periods = await gather(
                     dnr.get_lesson(entity_id),
-                    CacheService.get_periods(uow.cache_repository, dnr, session, child)
+                    CacheService.get_periods(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id)
                 )
             except BaseDnevnikruException as e:
                 if not await uow.session_repository.check_session_auth(session.session_id, dnr):
@@ -1179,7 +1181,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
             async def get_marks_and_persons():
                 __marks = await dnr.get_marks_by_lesson(entity_id)
                 __persons_id: set[int] = {__mark['person'] for __mark in __marks}
-                __persons = await CacheService.get_persons_name(uow.cache_repository, dnr, session, child, __persons_id)
+                __persons = await CacheService.get_persons_name(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id, __persons_id)
                 return __marks, __persons
 
             (old, new), (_marks, persons) = await gather(
@@ -1269,7 +1271,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
 
             dnr = AioDnevnikruApi(self.httpx_client, session.dnevnik_token)
 
-            periods = await CacheService.get_periods(uow.cache_repository, dnr, session, child)
+            periods = await CacheService.get_periods(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id)
 
             try:
                 period = next(filter(lambda p: p['id'] == period_id, periods))
@@ -1297,7 +1299,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                 raise
 
             persons_id: set[int] = {person['person'] for person in avg_marks}
-            persons_name = await CacheService.get_persons_name(uow.cache_repository, dnr, session, child, persons_id)
+            persons_name = await CacheService.get_persons_name(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id, persons_id)
 
             _highlighting_person = await uow.highlighting_person_repository.get_highlighting_persons(parent.parent_id)
             highlighting_person = {person.person_id for person in _highlighting_person}
@@ -1448,9 +1450,9 @@ class DnevnikService(BaseService[AppUnitOfWork]):
 
             try:
                 _subjects, marks, periods = await gather(
-                    CacheService.get_subjects(uow.cache_repository, dnr, session, child),
+                    CacheService.get_subjects(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id),
                     dnr.get_person_final_marks(child.child_id, child.group_id),
-                    CacheService.get_periods(uow.cache_repository, dnr, session, child)
+                    CacheService.get_periods(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id)
                 )
             except BaseDnevnikruException as e:
                 if not await uow.session_repository.check_session_auth(session.session_id, dnr):
@@ -1461,7 +1463,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
             work_types_id = {work['workType'] for work in marks['works']}
             subjects = {subject['id']: subject['name'] for subject in _subjects}
 
-            work_types = await CacheService.get_work_types(uow.cache_repository, dnr, session, child, work_types_id)
+            work_types = await CacheService.get_work_types(uow.cache_repository, dnr, session.session_id, child.child_id, child.school_id, work_types_id)
 
             # Итоговые оценки заполняются предметами, чтобы показать даже пустые данные (до выставления оценок)
             final_marks: dict[int, dict[int, MarkLog]] = {subject_id: {} for subject_id in subjects}
@@ -1525,7 +1527,7 @@ class DnevnikService(BaseService[AppUnitOfWork]):
                 (
                     my_row.global_number < my_row.last_global_number if my_row.global_number != my_row.last_global_number else None
                 )
-            ) if my_row else None
+            ) if my_row and my_row.last_avg else None
 
             # Выделенные одноклассники в рейтинге
             _highlighting_persons = await uow.highlighting_person_repository.get_highlighting_persons(parent.parent_id)

@@ -35,6 +35,7 @@ def upgrade() -> None:
     sa.Column('last_global_number', sa.Integer(), nullable=True, comment='Прошлый порядковый номер ребенка в глобальном рейтинге (индекс - начало с 0)'),
     sa.Column('created_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
     sa.Column('updated_at', sa.TIMESTAMP(timezone=True), server_default=sa.text('CURRENT_TIMESTAMP'), nullable=False),
+    sa.CheckConstraint('((((last_avg IS NULL) = (last_mood IS NULL)) AND ((last_avg IS NULL) = (last_school_number IS NULL)) AND ((last_avg IS NULL) = (last_global_number IS NULL))))', name='last_rating_data'),
     sa.ForeignKeyConstraint(['child_id'], ['children.child_id'], name='global_ratings_child_id_fkey', onupdate='CASCADE', ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('child_id', name='global_ratings_child_id')
     )

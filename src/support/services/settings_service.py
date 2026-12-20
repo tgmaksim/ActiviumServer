@@ -235,7 +235,7 @@ class SettingsService(BaseService[AppUnitOfWork]):
             dnr = AioDnevnikruApi(self.httpx_client, session.dnevnik_token)
 
             try:
-                active_period = await CacheService.get_period(uow.cache_repository, dnr, session, child, datetime.now(UTC).date())
+                active_period = await CacheService.get_period(uow.cache_repository, dnr, session.session_id, child.child_id, child.group_id, datetime.now(UTC).date())
                 marks, final_marks = await gather(
                     dnr.get_person_marks(child_id, child.group_id, active_period['start'], active_period['finish']),
                     dnr.get_person_final_marks(child.child_id, child.group_id)

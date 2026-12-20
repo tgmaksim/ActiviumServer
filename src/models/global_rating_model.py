@@ -1,5 +1,6 @@
 from typing import Literal, Optional
 
+from sqlalchemy import CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.sqltypes import BigInteger, String, Integer
 from sqlalchemy.sql.schema import PrimaryKeyConstraint, Index, ForeignKeyConstraint
@@ -70,6 +71,12 @@ class GlobalRating(BaseModel):
 
         Index("global_ratings_school_id_school_number_child_id", 'school_id', 'school_number', 'child_id'),
         Index("global_ratings_global_number_child_id", 'global_number', 'child_id'),
+
+        CheckConstraint(
+            "((((last_avg IS NULL) = (last_mood IS NULL)) AND ((last_avg IS NULL) = (last_school_number IS NULL)) "
+            "AND ((last_avg IS NULL) = (last_global_number IS NULL))))",
+            name="last_rating_data"
+        ),
 
         ForeignKeyConstraint(
             ['child_id'],
