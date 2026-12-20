@@ -36,7 +36,11 @@ class NotificationRepository(SqlAlchemyRepository[Notification]):
             func.max(Notification.created_at).label('max_created_at'),
             func.min(Notification.created_at).label('min_created_at'),
             func.count(Notification.log_id).filter(Notification.status.is_(False)).label('count_errors'),
-            func.count(Notification.log_id).filter(Notification.status.is_(False), Notification.value != e404).label('count_real_errors')
+            func.count(Notification.log_id).filter(
+                Notification.status.is_(False),
+                Notification.value != e404,
+                Notification.value.not_like('%dnevnikru.exceptions.RequestTimeoutException%')
+            ).label('count_real_errors')
         )
 
         res = await self.queue.execute(statement)
