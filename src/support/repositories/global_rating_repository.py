@@ -155,7 +155,7 @@ class GlobalRatingRepository(SqlAlchemyRepository[GlobalRating]):
         """
 
         return await self.get_multi(
-            GlobalRating.school_id == school_id, GlobalRating.school_number <= limit,
+            GlobalRating.school_id == school_id, GlobalRating.school_number < limit,
             orders_=(GlobalRating.school_number.asc(), GlobalRating.child_id.asc())
         )
 
@@ -169,7 +169,7 @@ class GlobalRatingRepository(SqlAlchemyRepository[GlobalRating]):
         """
 
         return await self.get_multi(
-            GlobalRating.global_number <= limit,
+            GlobalRating.global_number < limit,
             orders_=(GlobalRating.global_number.asc(), GlobalRating.child_id.asc())
         )
 
